@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大文件上传学习项目</title>
+    <script src="https://cdn.jsdelivr.net/npm/spark-md5@3.0.2/spark-md5.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh; padding: 40px 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { text-align: center; color: white; margin-bottom: 30px; }
+        .header h1 { font-size: 36px; margin-bottom: 10px; }
+        .header p { font-size: 16px; opacity: 0.9; }
+        .card {
+            background: white; border-radius: 12px; padding: 30px;
+            margin-bottom: 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        .upload-area {
+            border: 2px dashed #ccc; border-radius: 12px; padding: 50px;
+            text-align: center; transition: all 0.3s; cursor: pointer;
+        }
+        .upload-area:hover { border-color: #667eea; background: #f8f9ff; }
+        .upload-area input[type="file"] { display: none; }
+        .upload-icon { font-size: 64px; margin-bottom: 15px; }
+        .upload-text { color: #666; font-size: 18px; margin-bottom: 10px; }
+        .upload-hint { color: #999; font-size: 14px; }
+        .section-title {
+            font-size: 18px; font-weight: 600; color: #333;
+            margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #667eea;
+        }
+        .task-list { margin-top: 20px; }
+        .task-item {
+            border: 1px solid #eee; border-radius: 10px; padding: 18px;
+            margin-bottom: 12px; background: #fafafa; transition: all 0.3s;
+        }
+        .task-header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 10px;
+        }
+        .task-name {
+            font-size: 15px; font-weight: 500; color: #333;
+            word-break: break-all; flex: 1; margin-right: 15px;
+        }
+        .task-status {
+            padding: 4px 12px; border-radius: 20px; font-size: 12px;
+            font-weight: 500; white-space: nowrap;
+        }
+        .status-calculating { background: #fff3cd; color: #856404; }
+        .status-uploading { background: #d6e4ff; color: #004085; }
+        .status-merging { background: #fff3cd; color: #856404; }
+        .status-success { background: #d4edda; color: #155724; }
+        .status-error { background: #f8d7da; color: #721c24; }
+        .progress-container { margin-bottom: 8px; }
+        .progress-info {
+            display: flex; justify-content: space-between;
+            font-size: 12px; color: #666; margin-bottom: 5px;
+        }
+        .progress-bar {
+            width: 100%; height: 8px; background: #e9ecef;
+            border-radius: 4px; overflow: hidden;
+        }
+        .progress-bar .progress {
+            height: 100%; background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 4px; width: 0%; transition: width 0.3s;
+        }
+        .chunk-info { font-size: 11px; color: #999; margin-top: 5px; }
+        .btn-area { text-align: center; margin-top: 20px; }
+        .btn-clear {
+            padding: 10px 30px; background: #e74c3c; color: white;
+            border: none; border-radius: 6px; cursor: pointer; font-size: 14px;
+        }
+        .btn-clear:hover { background: #c0392b; }
+        .file-item {
+            display: flex; align-items: center; padding: 15px;
+            border: 1px solid #eee; border-radius: 8px; margin-bottom: 10px;
+            transition: all 0.3s; background: white;
+        }
+        .file-item:hover { box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .file-icon {
+            width: 50px; height: 50px; background: #667eea; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            color: white; font-size: 24px; margin-right: 15px; flex-shrink: 0;
+        }
+        .file-info { flex: 1; min-width: 0; }
+        .file-name { font-size: 15px; color: #333; margin-bottom: 4px; word-break: break-all; }
+        .file-meta { font-size: 12px; color: #999; }
+        .file-actions { display: flex; gap: 8px; flex-shrink: 0; }
+        .btn {
+            padding: 8px 14px; border: none; border-radius: 6px;
+            cursor: pointer; font-size: 13px; transition: all 0.3s; white-space: nowrap;
+        }
+        .btn-preview { background: #667eea; color: white; }
+        .btn-preview:hover { background: #5a6fd6; }
+        .btn-download { background: #27ae60; color: white; }
+        .btn-download:hover { background: #219a52; }
+        .btn-delete { background: #e74c3c; color: white; }
+        .btn-delete:hover { background: #c0392b; }
+        .empty-state { text-align: center; padding: 60px; color: #999; }
+        .empty-state .empty-icon { font-size: 64px; margin-bottom: 15px; }
+        .pagination {
+            display: flex; justify-content: center; gap: 10px;
+            margin-top: 20px; flex-wrap: wrap;
+        }
+        .pagination button {
+            padding: 8px 14px; border: 1px solid #ddd;
+            background: white; border-radius: 6px; cursor: pointer;
+        }
+        .pagination button.active {
+            background: #667eea; color: white; border-color: #667eea;
+        }
+        .pagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; padding: 12px 24px; border-radius: 8px;
+            z-index: 1000; animation: fadeIn 0.3s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-50%) translateY(-20px); }
+            to { opacity: 1; transform: translateX(-50%) translateY(0); }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>📁 大文件分片上传</h1>
+        <p>基于 Spring Boot + MinIO + Worker + 分片技术 | 支持断点续传</p>
+    </div>
+
+    <div class="card">
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📤</div>
+            <div class="upload-text">点击选择大文件上传</div>
+            <div class="upload-hint">任意大小 | 5MB/片 | Worker 异步计算 MD5 | 断点续传</div>
+            <input type="file" id="fileInput" multiple>
+        </div>
+        <div class="task-list" id="taskList"></div>
+        <div class="btn-area" id="btnArea" style="display:none;">
+            <button class="btn-clear" onclick="clearTasks()">清空已完成</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="section-title">📋 已上传文件</div>
+        <div id="fileList">
+            <div class="empty-state">
+                <div class="empty-icon">📭</div>
+                <p>暂无文件，快来上传吧~</p>
+            </div>
+        </div>
+        <div class="pagination" id="pagination"></div>
+    </div>
+</div>
+
+<script>
+    // ==================== 可调参数 ====================
+    const CHUNK_SIZE = 10 * 1024 * 1024;   // 10MB/片，减少总分片数
+    const MAX_CONCURRENT = 2;               // 并发数，建议 2~3
+    const UPLOAD_DELAY = 50;                // 分片间隔 ms，0~200 自己调
+    // =================================================
+
+    const taskMap = new Map();
+    let currentPage = 1;
+
+    document.getElementById('uploadArea').addEventListener('click', () => {
+        document.getElementById('fileInput').click();
+    });
+
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        for (const file of e.target.files) startUpload(file);
+        this.value = '';
+    });
+
+    async function startUpload(file) {
+        const taskId = Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+        const task = {
+            id: taskId, file, fileName: file.name, fileSize: file.size,
+            fileMd5: null, totalChunks: 0, uploadedChunks: 0,
+            status: 'calculating', md5Progress: 0, mergeResult: null
+        };
+        taskMap.set(taskId, task);
+        renderTasks();
+
+        try {
+            const md5 = await calculateMD5(file);
+            task.fileMd5 = md5;
+            task.totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+            task.status = 'uploading';
+            renderTasks();
+
+            const initResult = await fetch('/api/chunk/init', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fileMd5: md5, fileName: file.name, totalChunks: task.totalChunks })
+            }).then(r => r.json());
+
+            const uploadedChunks = initResult.uploadedChunks || [];
+            task.uploadedChunks = uploadedChunks.length;
+            renderTasks();
+
+            if (uploadedChunks.length === task.totalChunks) {
+                await mergeFile(taskId);
+                return;
+            }
+
+            const pendingChunks = [];
+            for (let i = 0; i < task.totalChunks; i++) {
+                if (!uploadedChunks.includes(i)) pendingChunks.push(i);
+            }
+
+            // 并发池上传
+            await uploadWithPool(task, pendingChunks);
+
+            await mergeFile(taskId);
+        } catch (err) {
+            task.status = 'error';
+            renderTasks();
+            showToast('上传失败: ' + err.message);
+        }
+    }
+
+    // 并发池上传
+    async function uploadWithPool(task, chunkIndices) {
+        let running = 0;
+        let index = 0;
+
+        return new Promise((resolve, reject) => {
+            function launchNext() {
+                if (index >= chunkIndices.length) {
+                    if (running === 0) resolve();
+                    return;
+                }
+
+                while (running < MAX_CONCURRENT && index < chunkIndices.length) {
+                    const chunkIdx = chunkIndices[index];
+                    index++;
+                    running++;
+
+                    uploadTaskChunk(task, chunkIdx)
+                        .then(() => {
+                            task.uploadedChunks++;
+                            renderTasks();
+                        })
+                        .catch(err => reject(err))
+                        .finally(() => {
+                            running--;
+                            launchNext();
+                        });
+                }
+            }
+            launchNext();
+        });
+    }
+
+    async function uploadTaskChunk(task, chunkIndex) {
+        const start = chunkIndex * CHUNK_SIZE;
+        const end = Math.min(start + CHUNK_SIZE, task.file.size);
+        const chunk = task.file.slice(start, end);
+        const formData = new FormData();
+        formData.append('file', chunk);
+        formData.append('fileMd5', task.fileMd5);
+        formData.append('chunkIndex', chunkIndex);
+
+        // 分片间延迟
+        if (UPLOAD_DELAY > 0) {
+            await new Promise(r => setTimeout(r, UPLOAD_DELAY));
+        }
+
+        const resp = await fetch('/api/chunk/upload', { method: 'POST', body: formData });
+        if (!resp.ok) throw new Error(`分片 ${chunkIndex} 上传失败`);
+    }
+
+    async function mergeFile(taskId) {
+        const task = taskMap.get(taskId);
+        task.status = 'merging';
+        renderTasks();
+        try {
+            const result = await fetch('/api/chunk/merge', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    fileMd5: task.fileMd5,
+                    fileName: task.fileName,
+                    contentType: task.file.type || 'application/octet-stream'
+                })
+            }).then(r => r.json());
+            task.status = 'success';
+            task.mergeResult = result;
+            renderTasks();
+            showToast('✅ 上传成功');
+            loadFileList(currentPage);
+        } catch (err) {
+            task.status = 'error';
+            renderTasks();
+            showToast('合并失败: ' + err.message);
+        }
+    }
+
+    // ==================== MD5（Worker 版） ====================
+    function calculateMD5(file) {
+        return new Promise((resolve, reject) => {
+            if (file.size < 50 * 1024 * 1024) {
+                const chunkSize = 5 * 1024 * 1024;
+                const chunks = Math.ceil(file.size / chunkSize);
+                const spark = new SparkMD5.ArrayBuffer();
+                const fileReader = new FileReader();
+                let currentChunk = 0;
+                fileReader.onload = function(e) {
+                    spark.append(e.target.result);
+                    currentChunk++;
+                    if (currentChunk < chunks) loadNext();
+                    else resolve(spark.end());
+                };
+                fileReader.onerror = () => reject(new Error('读取文件失败'));
+                function loadNext() {
+                    const start = currentChunk * chunkSize;
+                    const end = Math.min(start + chunkSize, file.size);
+                    fileReader.readAsArrayBuffer(file.slice(start, end));
+                }
+                loadNext();
+                return;
+            }
+
+            const worker = new Worker('/md5-worker.js');
+            worker.onmessage = function(e) {
+                const { type, md5, progress, error } = e.data;
+                if (type === 'progress') {
+                    const task = [...taskMap.values()].find(t => t.status === 'calculating');
+                    if (task) { task.md5Progress = progress; renderTasks(); }
+                } else if (type === 'complete') {
+                    worker.terminate();
+                    resolve(md5);
+                } else if (type === 'error') {
+                    worker.terminate();
+                    reject(new Error(error));
+                }
+            };
+            worker.onerror = (err) => { worker.terminate(); reject(new Error('Worker 异常')); };
+            worker.postMessage(file);
+        });
+    }
+
+    function clearTasks() {
+        for (const [id, task] of taskMap) {
+            if (task.status === 'success' || task.status === 'error') taskMap.delete(id);
+        }
+        renderTasks();
+    }
+
+    function renderTasks() {
+        const taskList = document.getElementById('taskList');
+        const btnArea = document.getElementById('btnArea');
+        if (taskMap.size === 0) { taskList.innerHTML = ''; btnArea.style.display = 'none'; return; }
+        btnArea.style.display = 'block';
+        let html = '';
+        for (const task of taskMap.values()) {
+            const md5Percent = task.md5Progress || 0;
+            const percent = task.status === 'calculating' ? md5Percent :
+                task.status === 'uploading' ? Math.round(task.uploadedChunks / task.totalChunks * 100) :
+                    task.status === 'merging' ? 100 : task.status === 'success' ? 100 : 0;
+            const sizeStr = task.fileSize > 1024*1024 ? (task.fileSize/1024/1024).toFixed(2)+' MB' : (task.fileSize/1024).toFixed(2)+' KB';
+            const statusClass = { 'calculating':'status-calculating','uploading':'status-uploading',
+                'merging':'status-merging','success':'status-success','error':'status-error' }[task.status]||'';
+            const statusText = { 'calculating':`Worker 计算 MD5... ${md5Percent}%`,
+                'uploading':`上传中 (${task.uploadedChunks}/${task.totalChunks})`,
+                'merging':'合并中...','success':'✅ 完成','error':'❌ 失败' }[task.status]||'';
+            html += `<div class="task-item">
+                <div class="task-header"><div class="task-name">${task.fileName}</div><div class="task-status ${statusClass}">${statusText}</div></div>
+                <div class="progress-container"><div class="progress-info"><span>${sizeStr}</span><span>${percent}%</span></div>
+                <div class="progress-bar"><div class="progress" style="width:${percent}%"></div></div></div>
+                <div class="chunk-info">分片: ${task.totalChunks||'计算中'} | ${(CHUNK_SIZE/1024/1024).toFixed(0)}MB/片 | MD5: ${task.fileMd5?task.fileMd5.substring(0,16)+'...':'计算中'}${task.mergeResult?' | ID:'+task.mergeResult.id:''}</div>
+            </div>`;
+        }
+        taskList.innerHTML = html;
+    }
+
+    function loadFileList(page = 1) {
+        currentPage = page;
+        fetch('/api/file/page?current=' + page + '&size=10')
+            .then(r => r.json())
+            .then(data => { renderFileList(data.records); renderPagination(data.current, data.pages); });
+    }
+
+    function renderFileList(files) {
+        const el = document.getElementById('fileList');
+        if (!files || files.length === 0) { el.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>暂无文件</p></div>'; return; }
+        el.innerHTML = files.map(f => {
+            const size = f.fileSize ? (f.fileSize>1024*1024?(f.fileSize/1024/1024).toFixed(2)+' MB':(f.fileSize/1024).toFixed(2)+' KB') : '未知';
+            const icon = f.contentType&&f.contentType.startsWith('image/') ? '🖼️' : '📄';
+            return `<div class="file-item"><div class="file-icon">${icon}</div>
+                <div class="file-info"><div class="file-name">${f.originalName}</div><div class="file-meta">${size} · ${f.contentType||'未知'} · ${f.createTime||''}</div></div>
+                <div class="file-actions">
+                    <button class="btn btn-preview" onclick="window.open('${f.fileUrl}','_blank')">预览</button>
+                    <button class="btn btn-download" onclick="window.location.href='/api/file/download/${f.id}'">下载</button>
+                    <button class="btn btn-delete" onclick="deleteFile(${f.id})">删除</button>
+                </div></div>`;
+        }).join('');
+    }
+
+    function renderPagination(current, total) {
+        const el = document.getElementById('pagination');
+        if (total <= 1) { el.innerHTML = ''; return; }
+        let h = `<button ${current===1?'disabled':''} onclick="loadFileList(${current-1})">上一页</button>`;
+        for (let i=1; i<=total; i++) h += `<button class="${i===current?'active':''}" onclick="loadFileList(${i})">${i}</button>`;
+        h += `<button ${current===total?'disabled':''} onclick="loadFileList(${current+1})">下一页</button>`;
+        el.innerHTML = h;
+    }
+
+    function deleteFile(id) {
+        if (!confirm('确定删除？')) return;
+        fetch('/api/file/' + id, { method: 'DELETE' }).then(() => { showToast('删除成功'); loadFileList(currentPage); });
+    }
+
+    function showToast(msg) {
+        const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t);
+        setTimeout(() => t.remove(), 2000);
+    }
+
+    loadFileList();
+</script>
+</body>
+</html>
